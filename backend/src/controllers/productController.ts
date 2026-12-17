@@ -9,8 +9,35 @@ import {
   requiredString,
 } from "./validation.js";
 
-export async function getProducts(_request: Request, response: Response): Promise<void> {
-  const products = await Product.find().sort({ createdAt: -1 });
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export async function getProducts(request: Request, response: Response): Promise<void> {
+  const { category, q } = request.query;
+  if (category !== undefined && typeof category !== "string") {
+    throw new AppError(400, "category must be a string");
+  }
+  if (q !== undefined && typeof q !== "string") {
+    throw new AppError(400, "q must be a string");
+  }
+
+  const filter: {
+    category?: { $regex: string; $options: string };
+    $or?: Array<
+      { title: { $regex: string; $options: string } } | { description: { $regex: string; $options: string } }
+    >;
+  } = {};
+  if (category) {
+    filter.category = { $regex: `^${escapeRegex(category)}$`, $options: "i" };
+  }
+  if (q) {
+    const keyword = { $regex: escapeRegex(q), $options: "i" };
+    filter.$or = [{ title: keyword }, { description: keyword }];
+  }
+
+  const query = Object.keys(filter).length === 0 ? Product.find() : Product.find(filter);
+  const products = await query.sort({ createdAt: -1 });
   response.status(200).json(products);
 }
 

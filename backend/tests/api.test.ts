@@ -64,6 +64,80 @@ describe("product routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual([product]);
+    expect(productModel.find).toHaveBeenCalledWith();
+  });
+
+  it("filters products by case-insensitive exact category", async () => {
+    productModel.find.mockReturnValue({
+      sort: jest.fn().mockResolvedValue([product]),
+    });
+
+    const response = await request(app).get("/api/products?category=HOME");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([product]);
+    expect(productModel.find).toHaveBeenCalledWith({
+      category: { $regex: "^HOME$", $options: "i" },
+    });
+  });
+
+  it("searches product titles and descriptions by keyword", async () => {
+    productModel.find.mockReturnValue({
+      sort: jest.fn().mockResolvedValue([product]),
+    });
+
+    const response = await request(app).get("/api/products?q=linen");
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([product]);
+    expect(productModel.find).toHaveBeenCalledWith({
+      $or: [
+        { title: { $regex: "linen", $options: "i" } },
+        { description: { $regex: "linen", $options: "i" } },
+      ],
+    });
+  });
+
+  it("filters products by case-insensitive category and title or description keyword", async () => {
+    productModel.find.mockReturnValue({
+      sort: jest.fn().mockResolvedValue([product]),
+    });
+
+    const response = await request(app).get("/api/products?category=HOME&q=linen");
+
+    expect(response.status).toBe(200);
+    expect(productModel.find).toHaveBeenCalledWith({
+      category: { $regex: "^HOME$", $options: "i" },
+      $or: [
+        { title: { $regex: "linen", $options: "i" } },
+        { description: { $regex: "linen", $options: "i" } },
+      ],
+    });
+  });
+
+  it("escapes regex characters in keyword searches", async () => {
+    productModel.find.mockReturnValue({
+      sort: jest.fn().mockResolvedValue([]),
+    });
+
+    const response = await request(app).get("/api/products?q=%5Ba-z");
+
+    expect(response.status).toBe(200);
+    expect(productModel.find).toHaveBeenCalledWith({
+      $or: [
+        { title: { $regex: "\\[a-z", $options: "i" } },
+        { description: { $regex: "\\[a-z", $options: "i" } },
+      ],
+    });
+  });
+
+  it("rejects repeated filter parameters", async () => {
+    const response = await request(app).get("/api/products?category=Home&category=Books");
+    const repeatedKeyword = await request(app).get("/api/products?q=linen&q=wireless");
+
+    expect(response.status).toBe(400);
+    expect(repeatedKeyword.status).toBe(400);
+    expect(productModel.find).not.toHaveBeenCalled();
   });
 
   it("gets one product and rejects invalid ObjectIds", async () => {

@@ -1,0 +1,29 @@
+
+> @e-commerce-demo/backend@1.0.0 test
+> jest --runInBand
+
+PASS tests/api.test.ts
+  product routes
+    ✓ lists products (19 ms)
+    ✓ filters products by case-insensitive exact category (5 ms)
+    ✓ searches product titles and descriptions by keyword (2 ms)
+    ✓ filters products by case-insensitive category and title or description keyword (1 ms)
+    ✓ escapes regex characters in keyword searches (1 ms)
+    ✓ rejects repeated filter parameters (3 ms)
+    ✓ gets one product and rejects invalid ObjectIds (2 ms)
+    ✓ creates a product and validates required values (10 ms)
+  user routes
+    ✓ registers customers and gets them by id (2 ms)
+  order routes
+    ✓ lists and retrieves orders (1 ms)
+    ✓ creates orders using server prices and reserves stock (1 ms)
+    ✓ rejects non-positive quantities and restores reservations after a later item fails (2 ms)
+  error handling
+    ✓ returns 404 for unknown routes and 400 for malformed JSON (3 ms)
+    ✓ does not return stack traces for production errors (2 ms)
+
+Test Suites: 1 passed, 1 total
+Tests:       14 passed, 14 total
+Snapshots:   0 total
+Time:        1.483 s, estimated 3 s
+Ran all test suites.
