@@ -1,0 +1,140 @@
+diff --git a/README.md b/README.md
+index 94049e2..932d4ca 100644
+--- a/README.md
++++ b/README.md
+@@ -125,6 +125,8 @@ All API routes use the `/api` prefix. Successful reads return `200`, resource cr
+ | `GET` | `/api/orders` | List orders |
+ | `GET` | `/api/orders/:id` | Get an order by MongoDB ObjectId |
+ 
++`GET /api/products` accepts optional query parameters: `category` matches a category exactly, ignoring case, and `q` searches for a case-insensitive substring in the product title or description. When both are provided, results must match both filters. For example, `/api/products?category=electronics&q=wireless`.
++
+ Orders preserve a product title, price, and image snapshot for each item. Quantities must be positive integers.
+ 
+ ## CI
+diff --git a/backend/src/controllers/productController.ts b/backend/src/controllers/productController.ts
+index fc543cc..478d0f0 100644
+--- a/backend/src/controllers/productController.ts
++++ b/backend/src/controllers/productController.ts
+@@ -9,8 +9,35 @@ import {
+   requiredString,
+ } from "./validation.js";
+ 
+-export async function getProducts(_request: Request, response: Response): Promise<void> {
+-  const products = await Product.find().sort({ createdAt: -1 });
++function escapeRegex(value: string): string {
++  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
++}
++
++export async function getProducts(request: Request, response: Response): Promise<void> {
++  const { category, q } = request.query;
++  if (category !== undefined && typeof category !== "string") {
++    throw new AppError(400, "category must be a string");
++  }
++  if (q !== undefined && typeof q !== "string") {
++    throw new AppError(400, "q must be a string");
++  }
++
++  const filter: {
++    category?: { $regex: string; $options: string };
++    $or?: Array<
++      { title: { $regex: string; $options: string } } | { description: { $regex: string; $options: string } }
++    >;
++  } = {};
++  if (category) {
++    filter.category = { $regex: `^${escapeRegex(category)}$`, $options: "i" };
++  }
++  if (q) {
++    const keyword = { $regex: escapeRegex(q), $options: "i" };
++    filter.$or = [{ title: keyword }, { description: keyword }];
++  }
++
++  const query = Object.keys(filter).length === 0 ? Product.find() : Product.find(filter);
++  const products = await query.sort({ createdAt: -1 });
+   response.status(200).json(products);
+ }
+ 
+diff --git a/backend/tests/api.test.ts b/backend/tests/api.test.ts
+index dc171a1..1c22996 100644
+--- a/backend/tests/api.test.ts
++++ b/backend/tests/api.test.ts
+@@ -64,6 +64,80 @@ describe("product routes", () => {
+ 
+     expect(response.status).toBe(200);
+     expect(response.body).toEqual([product]);
++    expect(productModel.find).toHaveBeenCalledWith();
++  });
++
++  it("filters products by case-insensitive exact category", async () => {
++    productModel.find.mockReturnValue({
++      sort: jest.fn().mockResolvedValue([product]),
++    });
++
++    const response = await request(app).get("/api/products?category=HOME");
++
++    expect(response.status).toBe(200);
++    expect(response.body).toEqual([product]);
++    expect(productModel.find).toHaveBeenCalledWith({
++      category: { $regex: "^HOME$", $options: "i" },
++    });
++  });
++
++  it("searches product titles and descriptions by keyword", async () => {
++    productModel.find.mockReturnValue({
++      sort: jest.fn().mockResolvedValue([product]),
++    });
++
++    const response = await request(app).get("/api/products?q=linen");
++
++    expect(response.status).toBe(200);
++    expect(response.body).toEqual([product]);
++    expect(productModel.find).toHaveBeenCalledWith({
++      $or: [
++        { title: { $regex: "linen", $options: "i" } },
++        { description: { $regex: "linen", $options: "i" } },
++      ],
++    });
++  });
++
++  it("filters products by case-insensitive category and title or description keyword", async () => {
++    productModel.find.mockReturnValue({
++      sort: jest.fn().mockResolvedValue([product]),
++    });
++
++    const response = await request(app).get("/api/products?category=HOME&q=linen");
++
++    expect(response.status).toBe(200);
++    expect(productModel.find).toHaveBeenCalledWith({
++      category: { $regex: "^HOME$", $options: "i" },
++      $or: [
++        { title: { $regex: "linen", $options: "i" } },
++        { description: { $regex: "linen", $options: "i" } },
++      ],
++    });
++  });
++
++  it("escapes regex characters in keyword searches", async () => {
++    productModel.find.mockReturnValue({
++      sort: jest.fn().mockResolvedValue([]),
++    });
++
++    const response = await request(app).get("/api/products?q=%5Ba-z");
++
++    expect(response.status).toBe(200);
++    expect(productModel.find).toHaveBeenCalledWith({
++      $or: [
++        { title: { $regex: "\\[a-z", $options: "i" } },
++        { description: { $regex: "\\[a-z", $options: "i" } },
++      ],
++    });
++  });
++
++  it("rejects repeated filter parameters", async () => {
++    const response = await request(app).get("/api/products?category=Home&category=Books");
++    const repeatedKeyword = await request(app).get("/api/products?q=linen&q=wireless");
++
++    expect(response.status).toBe(400);
++    expect(repeatedKeyword.status).toBe(400);
++    expect(productModel.find).not.toHaveBeenCalled();
+   });
+ 
+   it("gets one product and rejects invalid ObjectIds", async () => {

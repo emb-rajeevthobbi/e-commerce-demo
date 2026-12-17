@@ -125,6 +125,8 @@ All API routes use the `/api` prefix. Successful reads return `200`, resource cr
 | `GET` | `/api/orders` | List orders |
 | `GET` | `/api/orders/:id` | Get an order by MongoDB ObjectId |
 
+`GET /api/products` accepts optional query parameters: `category` matches a category exactly, ignoring case, and `q` searches for a case-insensitive substring in the product title or description. When both are provided, results must match both filters. For example, `/api/products?category=electronics&q=wireless`.
+
 Orders preserve a product title, price, and image snapshot for each item. Quantities must be positive integers.
 
 ## CI
